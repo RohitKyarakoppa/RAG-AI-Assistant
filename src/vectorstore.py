@@ -1,7 +1,7 @@
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-from chunker import create_chunks
+from .chunker import create_chunks
 
 
 # --------------------------------------------------
@@ -35,29 +35,21 @@ collection = client.get_or_create_collection(
 # DELETE OLD DOCUMENT CHUNKS
 # --------------------------------------------------
 
-def delete_document(filename):
+def delete_document_chunks(filename):
 
     print(
-        f"Removing old chunks for: {filename}"
+        f"Deleting old chunks for: {filename}"
     )
 
-    try:
+    collection.delete(
+        where={
+            "filename": filename
+        }
+    )
 
-        collection.delete(
-            where={
-                "filename": filename
-            }
-        )
-
-        print(
-            f"Old chunks removed for {filename}"
-        )
-
-    except Exception as e:
-
-        print(
-            f"Could not remove old chunks: {e}"
-        )
+    print(
+        f"Old chunks deleted for: {filename}"
+    )
 
 
 # --------------------------------------------------
@@ -85,7 +77,7 @@ def create_vectorstore(pdf_file):
     # DELETE OLD CHUNKS
     # ----------------------------------------------
 
-    delete_document(
+    delete_document_chunks(
         filename
     )
 

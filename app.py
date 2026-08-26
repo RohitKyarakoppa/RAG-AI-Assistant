@@ -94,7 +94,7 @@ if uploaded_files:
 
             try:
 
-                from vectorstore import create_vectorstore
+                from src.vectorstore import create_vectorstore
 
                 processed_files = []
                 skipped_files = []
