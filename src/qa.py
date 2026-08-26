@@ -1,128 +1,65 @@
 import os
-import time
-
 from dotenv import load_dotenv
-from google import genai
+from groq import Groq
 
-from retriever import retrieve_documents
+from src.retriever import retrieve_documents
 
 
-# --------------------------------------------------
-# LOAD API KEY
-# --------------------------------------------------
-
+# Load environment variables
 load_dotenv()
 
-api_key = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
-if not api_key:
-    raise ValueError(
-        "GEMINI_API_KEY not found in .env file"
-    )
+if not GROQ_API_KEY:
+    raise ValueError("GROQ_API_KEY not found in .env file")
 
 
-# --------------------------------------------------
-# GEMINI CLIENT
-# --------------------------------------------------
+# Create Groq client
+client = Groq(api_key=GROQ_API_KEY)
 
-client = genai.Client(
-    api_key=api_key
-)
-
-
-# --------------------------------------------------
-# GEMINI GENERATION WITH RETRY
-# --------------------------------------------------
-
-def generate_answer(prompt):
-
-    models = [
-        "gemini-3.7-flash",
-        "gemini-3.6-flash",
-        "gemini-3.5-flash"
-    ]
-
-    last_error = None
-
-    for model in models:
-
-        for attempt in range(3):
-
-            try:
-
-                response = client.models.generate_content(
-                    model=model,
-                    contents=prompt
-                )
-
-                if response.text:
-                    return response.text
-
-            except Exception as e:
-
-                last_error = e
-
-                error_text = str(e)
-
-                if "503" in error_text:
-
-                    wait_time = 3 * (attempt + 1)
-
-                    time.sleep(wait_time)
-
-                    continue
-
-                break
-
-    raise RuntimeError(
-        f"Gemini API is temporarily unavailable. "
-        f"Please try again later.\n\n"
-        f"Last error: {last_error}"
-    )
-
-
-# --------------------------------------------------
-# ASK QUESTION
-# --------------------------------------------------
 
 def ask_question(question):
 
+    print("[1] Starting question...")
+
+    # -----------------------------------------
     # Retrieve relevant document chunks
+    # -----------------------------------------
+
+    print("[2] Searching ChromaDB...")
+
     results = retrieve_documents(
         question,
-        top_k=3
+        top_k=5
     )
 
-    documents = results.get(
-        "documents",
-        []
-    )
+    print("[3] Retrieval completed.")
 
-    if not documents or not documents[0]:
+    # -----------------------------------------
+    # Create context
+    # -----------------------------------------
 
-        return (
-            "I don't know based on the "
-            "provided document."
-        )
+    documents = results.get("documents", [[]])[0]
 
-    # Combine retrieved chunks
-    context = "\n\n".join(
-        documents[0]
-    )
+    context = "\n\n".join(documents)
 
-    # RAG prompt
+    print("[4] Context created.")
+
+    # -----------------------------------------
+    # Prompt
+    # -----------------------------------------
+
     prompt = f"""
-You are a helpful RAG assistant.
+You are a helpful RAG AI assistant.
 
-Answer the user's question using ONLY
-the provided context.
+Answer the user's question using ONLY the information
+provided in the context below.
 
-Do not use outside knowledge.
+If the answer is not present in the context, say:
 
-If the answer is not present in the
-context, say exactly:
+"I don't know based on the provided documents."
 
-"I don't know based on the provided document."
+Do not make up information.
 
 Context:
 {context}
@@ -133,25 +70,58 @@ Question:
 Answer:
 """
 
-    # Generate answer
-    answer = generate_answer(prompt)
+    # -----------------------------------------
+    # Send to Groq
+    # -----------------------------------------
 
-    return answer
+    print("[5] Sending request to Groq...")
+
+    try:
+
+        response = client.chat.completions.create(
+
+            model="openai/gpt-oss-20b",
+
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a helpful document question-answering assistant."
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+
+            temperature=0
+
+        )
+
+        print("[6] Groq response received.")
+
+        return response.choices[0].message.content
+
+    except Exception as e:
+
+        print("[ERROR] Groq:", e)
+
+        return f"""
+⚠️ Groq request failed.
+
+Error:
+{e}
+"""
 
 
-# --------------------------------------------------
-# TEST FROM TERMINAL
-# --------------------------------------------------
+# -----------------------------------------
+# Test directly
+# -----------------------------------------
 
 if __name__ == "__main__":
 
-    question = input(
-        "Enter your question: "
-    )
+    question = input("Enter your question: ")
 
-    answer = ask_question(
-        question
-    )
+    answer = ask_question(question)
 
     print("\nAnswer:")
     print(answer)

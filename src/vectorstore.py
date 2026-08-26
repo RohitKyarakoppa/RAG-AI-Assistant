@@ -1,78 +1,176 @@
-import os
 import chromadb
-
 from sentence_transformers import SentenceTransformer
+
 from chunker import create_chunks
 
 
-def create_vectorstore(pdf_file):
+# --------------------------------------------------
+# LOAD EMBEDDING MODEL ONCE
+# --------------------------------------------------
 
-    chunks = create_chunks(pdf_file)
+model = SentenceTransformer(
+    "all-MiniLM-L6-v2"
+)
 
-    if not chunks:
-        raise ValueError(
-            "No readable text was found in the PDF."
-        )
+
+# --------------------------------------------------
+# CHROMADB CLIENT
+# --------------------------------------------------
+
+client = chromadb.PersistentClient(
+    path="data/chroma_db"
+)
+
+
+# --------------------------------------------------
+# COLLECTION
+# --------------------------------------------------
+
+collection = client.get_or_create_collection(
+    name="uploaded_documents"
+)
+
+
+# --------------------------------------------------
+# DELETE OLD DOCUMENT CHUNKS
+# --------------------------------------------------
+
+def delete_document(filename):
 
     print(
-        f"Creating embeddings for {len(chunks)} chunks..."
+        f"Removing old chunks for: {filename}"
     )
 
-    model = SentenceTransformer(
-        "all-MiniLM-L6-v2"
+    try:
+
+        collection.delete(
+            where={
+                "filename": filename
+            }
+        )
+
+        print(
+            f"Old chunks removed for {filename}"
+        )
+
+    except Exception as e:
+
+        print(
+            f"Could not remove old chunks: {e}"
+        )
+
+
+# --------------------------------------------------
+# CREATE VECTORSTORE
+# --------------------------------------------------
+
+def create_vectorstore(pdf_file):
+
+    # ----------------------------------------------
+    # GET FILE NAME
+    # ----------------------------------------------
+
+    filename = getattr(
+        pdf_file,
+        "name",
+        "uploaded_document.pdf"
     )
+
+    print(
+        f"Processing document: {filename}"
+    )
+
+
+    # ----------------------------------------------
+    # DELETE OLD CHUNKS
+    # ----------------------------------------------
+
+    delete_document(
+        filename
+    )
+
+
+    # ----------------------------------------------
+    # CREATE CHUNKS
+    # ----------------------------------------------
+
+    chunks = create_chunks(
+        pdf_file
+    )
+
+    print(
+        f"Creating embeddings for "
+        f"{len(chunks)} chunks..."
+    )
+
+
+    # ----------------------------------------------
+    # EXTRACT TEXT
+    # ----------------------------------------------
 
     texts = [
         chunk["page_content"]
         for chunk in chunks
     ]
 
+
+    # ----------------------------------------------
+    # CREATE EMBEDDINGS
+    # ----------------------------------------------
+
     embeddings = model.encode(
         texts,
         show_progress_bar=False
     ).tolist()
 
-    os.makedirs(
-        "data/chroma_db",
-        exist_ok=True
-    )
 
-    client = chromadb.PersistentClient(
-        path="data/chroma_db"
-    )
-
-    collection_name = "uploaded_document"
-
-    try:
-        client.delete_collection(
-            collection_name
-        )
-    except Exception:
-        pass
-
-    collection = client.create_collection(
-        name=collection_name
-    )
+    # ----------------------------------------------
+    # CREATE UNIQUE IDS
+    # ----------------------------------------------
 
     ids = [
-        f"chunk_{i}"
-        for i in range(len(chunks))
+        f"{filename}_chunk_{i}"
+        for i in range(
+            len(chunks)
+        )
     ]
 
-    metadatas = [
-        chunk["metadata"]
-        for chunk in chunks
-    ]
 
-    collection.add(
+    # ----------------------------------------------
+    # CREATE METADATA
+    # ----------------------------------------------
+
+    metadatas = []
+
+    for chunk in chunks:
+
+        metadata = (
+            chunk["metadata"].copy()
+        )
+
+        metadata["filename"] = filename
+
+        metadatas.append(
+            metadata
+        )
+
+
+    # ----------------------------------------------
+    # STORE IN CHROMADB
+    # ----------------------------------------------
+
+    collection.upsert(
         ids=ids,
         documents=texts,
         embeddings=embeddings,
         metadatas=metadatas
     )
 
+
     print(
-        f"Stored {len(chunks)} chunks in ChromaDB."
+        f"Stored {len(chunks)} chunks "
+        f"from {filename}."
     )
+
 
     return collection

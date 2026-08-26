@@ -1,29 +1,67 @@
 import chromadb
-
+import streamlit as st
 from sentence_transformers import SentenceTransformer
 
 
-def retrieve_documents(question, top_k=3):
+# --------------------------------------------------
+# LOAD EMBEDDING MODEL ONLY ONCE
+# --------------------------------------------------
 
-    client = chromadb.PersistentClient(
-        path="data/chroma_db"
-    )
+@st.cache_resource
+def load_embedding_model():
 
-    collection = client.get_collection(
-        name="uploaded_document"
-    )
+    print("Loading embedding model...")
 
-    model = SentenceTransformer(
+    return SentenceTransformer(
         "all-MiniLM-L6-v2"
     )
 
-    query_embedding = model.encode(
-        [question]
+
+# --------------------------------------------------
+# CHROMADB CLIENT
+# --------------------------------------------------
+
+client = chromadb.PersistentClient(
+    path="data/chroma_db"
+)
+
+
+# --------------------------------------------------
+# COLLECTION
+# --------------------------------------------------
+
+collection = client.get_or_create_collection(
+    name="uploaded_documents"
+)
+
+
+# --------------------------------------------------
+# RETRIEVE DOCUMENTS
+# --------------------------------------------------
+
+def retrieve_documents(
+    question,
+    top_k=5
+):
+
+    model = load_embedding_model()
+
+    # Convert question into embedding
+    question_embedding = model.encode(
+        question
     ).tolist()
 
+    # Search ChromaDB
     results = collection.query(
-        query_embeddings=query_embedding,
-        n_results=top_k
+        query_embeddings=[
+            question_embedding
+        ],
+        n_results=top_k,
+        include=[
+            "documents",
+            "metadatas",
+            "distances"
+        ]
     )
 
     return results
