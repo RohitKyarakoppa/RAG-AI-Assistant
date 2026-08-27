@@ -3,5 +3,7 @@ venv/
 __pycache__/
 *.pyc
 data/chroma_db/
+data/document_metadata.json
+cloudflared.exe
 .streamlit/
-.vscode/
+.vscode/

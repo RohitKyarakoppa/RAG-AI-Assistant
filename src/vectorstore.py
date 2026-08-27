@@ -1,7 +1,11 @@
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-from .chunker import create_chunks
+try:
+    from src.chunker import create_chunks
+except ImportError:
+    from chunker import create_chunks
+
 
 
 # --------------------------------------------------
@@ -166,3 +170,25 @@ def create_vectorstore(pdf_file):
 
 
     return collection
+
+
+def get_collection_stats():
+    """Returns basic statistics about the vector store."""
+    try:
+        return {
+            "total_chunks": collection.count()
+        }
+    except Exception:
+        return {"total_chunks": 0}
+
+
+def delete_all_chunks():
+    """Deletes all chunks from the ChromaDB collection."""
+    try:
+        all_ids = collection.get()["ids"]
+        if all_ids:
+            collection.delete(ids=all_ids)
+        return True
+    except Exception as e:
+        print(f"Error clearing collection: {e}")
+        return False

@@ -1,4 +1,7 @@
-from .loader import load_pdf
+try:
+    from src.loader import load_pdf
+except ImportError:
+    from loader import load_pdf
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 

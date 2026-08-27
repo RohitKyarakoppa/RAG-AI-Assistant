@@ -95,3 +95,13 @@ def delete_document_metadata(filename):
                 f,
                 indent=4
             )
+
+
+def clear_all_metadata():
+    """Clears all stored document metadata."""
+    if os.path.exists(METADATA_FILE):
+        try:
+            with open(METADATA_FILE, "w", encoding="utf-8") as f:
+                json.dump({}, f)
+        except Exception:
+            pass
